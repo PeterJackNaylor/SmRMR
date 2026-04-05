@@ -19,6 +19,9 @@ create_folder("png2")
 create_folder("html2")
 
 colour_map = {   
+        "RF": "#810f7c", 
+        "GradBoost": "#7fc97f", 
+        "DT": "#fdc086", 
         "HSICLasso": "#006d2c",
         "MRMR": "#810f7c", 
         "smrmr(HSIC, Gaussian, None)": "#fcbba1",
@@ -113,6 +116,7 @@ def plot_var(row, col, var, tab, fig, showlegend=False):
     methods = list(tab.groupby(['MS','KERNEL', 'PENALTY', 'METHOD'], dropna=False).size().index)
     methods = tuple_sort(methods)
     methods = [('HSIC', 'Gaussian', 'None', 'smrmr'), ('HSIC', 'Gaussian', 'L1', 'smrmr'), ('HSIC', 'Gaussian', 'MCP', 'smrmr'), ('HSIC', 'Gaussian', 'SCAD', 'smrmr'),  ('None2', 'None2', 'None2', 'MRMR'),  ('None2', 'None2', 'None2', 'HSICLasso'), ('PC', 'None2', 'None', 'smrmr'), ('PC', 'None2', 'L1', 'smrmr'), ('PC', 'None2', 'MCP', 'smrmr'), ('PC', 'None2', 'SCAD', 'smrmr')]
+    methods = [('None2', 'None2', 'None2', 'RF'), ('HSIC', 'Gaussian', 'SCAD', 'smrmr'), ('PC', 'None2', 'SCAD', 'smrmr'), ('None2', 'None2', 'None2', 'HSICLasso')]
     for method in methods:
         ms, kernel, penalty, meth = method
         name = curve_name(method)
@@ -152,12 +156,18 @@ def get_method(st):
             return "HSICLasso"
         else:
             return "MRMR"
+    elif st == "rf":
+        return "RF"
+    elif st == "gradboost":
+        return "GradBoost"
+    elif st == "dt":
+        return "DT"
     else:
         return "smrmr"
 
 def get_ms_kernel_penalty(st, method):
     if method == "smrmr":
-        infos = st[8:-1].split(",")
+        infos = st[6:-1].split(",")
         if infos[-1] == "PC":
             ms = "PC"
             kernel = "None2"
@@ -170,6 +180,10 @@ def get_ms_kernel_penalty(st, method):
             penalty = infos[0]
             if penalty != "None":
                 penalty = penalty.upper()
+    elif method == "RF" or method == "RF" or method == "gradboost":
+        ms = "None2"
+        kernel = "None2"
+        penalty = "None2"
     else:
         if st == "hsic_lasso":
             st = "HSICLasso"
@@ -211,12 +225,12 @@ dct = {'None':' '}
 def prep_table(table):
     table = table.droplevel("xaxis")
     new_index = pd.MultiIndex.from_product([
-        [100, 500],
-        [100, 500, 5000],
-        ["smrmr", "HSICLasso", "MRMR"],
-        ["HSIC", "PC", "None2"],
-        ["Gaussian", "None2"],
-        ["None", "None2", "L1", "MCP", "SCAD"]],
+        [20, 50, 100, 500, 1000],
+        [100, 250, 500, 2500, 5000],
+        ["RF", "HSICLasso", "smrmr"], #["smrmr", "HSICLasso", "MRMR"],
+        ["None2", "PC"], # ["HSIC", "PC", "None2"],
+        ["None2"], #["Gaussian", "None2"],
+        ["None2", "SCAD"]], #["None", "None2", "L1", "MCP", "SCAD"]],
         names=["n", "p", "Method", "AM", "Kernel", "Penalty"]
     )
 
@@ -278,25 +292,34 @@ def combine_float_exponent(str_number):
 
 
 
-table = read_table("performance.tsv")
-
+table = read_table("performance_linear_s.tsv")
 table = table.loc[(table.KERNEL != "Linear")]
 
-table.loc[(table.n == 100) & (table.p == 100), "xaxis"] = 1
-table.loc[(table.n == 100) & (table.p == 500), "xaxis"] = 2
-table.loc[(table.n == 100) & (table.p == 5000), "xaxis"] = 3
-table.loc[(table.n == 500) & (table.p == 5000), "xaxis"] = 4
+table.loc[(table.n == 20) & (table.p == 100), "xaxis"] = 1
+table.loc[(table.n == 50) & (table.p == 250), "xaxis"] = 2
+table.loc[(table.n == 100) & (table.p == 500), "xaxis"] = 3
+table.loc[(table.n == 500) & (table.p == 2500), "xaxis"] = 4
+table.loc[(table.n == 1000) & (table.p == 5000), "xaxis"] = 5
+
+
 table[["n", "p", "MS", "KERNEL", "PENALTY", "METHOD"]] = table[["n", "p", "MS", "KERNEL", "PENALTY", "METHOD"]].fillna("None")
 
 names = list(table.name.unique())
-names = ['categorical_0', 'categorical_1', 'categorical_2', 'linear_00', 'linear_0',  'linear_1', 'linear_2', 'nonlinear_1', 'nonlinear_2', 'nonlinear_3']
+names = ["linear_s"]#['categorical_0', 'categorical_1', 'categorical_2', 'linear_00', 'linear_0',  'linear_1', 'linear_2', 'nonlinear_1', 'nonlinear_2', 'nonlinear_3']
 variables = ["mse", "acc", "tpr", "fpr", "fdr"]
 variables_reg = ["MSE", "TPRf", "FPRf", "FDRf", "Nf"]
 variables_cat = ["Acc", "TPRf", "FPRf", "FDRf", "Nf"]
 
 
-
 for name in names:
+    if name == 'linear_s' or name == 'linear_s_nc':
+        i = 0
+        ncol = 3
+        pos = 0
+    if name == 'categorical_s':
+        i = 0
+        ncol = 3
+        pos = 0
     if name == 'categorical_0':
         i = 0
         ncol = 3
@@ -333,7 +356,7 @@ for name in names:
         out.columns = [f"{v} {u}"for v in variables for u in ["mean", "std"]]
         fig = make_subplots(rows=2, cols=2, start_cell="top-left", subplot_titles=(var.upper(), "TPR", "FPR", "FDR"))
         fig = plot_var(1, 1, var, out, fig, showlegend=True)
-        fig = plot_var(1, 2, "TPRf", out, fig)
+        fig = plot_var(1, 2, "Nf", out, fig)
         fig = plot_var(2, 1, "FPRf", out, fig)
         fig = plot_var(2, 2, "FDRf", out, fig)
         fig.update_layout(height=1200, width=2000, title_text=f"Data simulation: {name}")
@@ -341,22 +364,26 @@ for name in names:
             xaxis = dict(
                 tickmode = 'array',
                 tickvals = [1, 2, 3, 4],
-                ticktext = ['(100, 100)', '(100, 500)', '(100, 5000)', '(500, 5000)']
+                ticktext = ['(20, 100)', '(50, 250)', '(100, 500)', '(500, 2500)']
+                # ticktext = ['(100, 100)', '(100, 500)', '(100, 5000)', '(500, 5000)']
             ),
             xaxis2 = dict(
                 tickmode = 'array',
                 tickvals = [1, 2, 3, 4],
-                ticktext = ['(100, 100)', '(100, 500)', '(100, 5000)', '(500, 5000)']
+                # ticktext = ['(100, 100)', '(100, 500)', '(100, 5000)', '(500, 5000)']
+                ticktext = ['(20, 100)', '(50, 250)', '(100, 500)', '(500, 2500)']
             ),
             xaxis3 = dict(
                 tickmode = 'array',
                 tickvals = [1, 2, 3, 4],
-                ticktext = ['(100, 100)', '(100, 500)', '(100, 5000)', '(500, 5000)']
+                # ticktext = ['(100, 100)', '(100, 500)', '(100, 5000)', '(500, 5000)']
+                ticktext = ['(20, 100)', '(50, 250)', '(100, 500)', '(500, 2500)']
             ),
             xaxis4 = dict(
                 tickmode = 'array',
                 tickvals = [1, 2, 3, 4],
-                ticktext = ['(100, 100)', '(100, 500)', '(100, 5000)', '(500, 5000)']
+                # ticktext = ['(100, 100)', '(100, 500)', '(100, 5000)', '(500, 5000)']
+                ticktext = ['(20, 100)', '(50, 250)', '(100, 500)', '(500, 2500)']
             )
         )
         fig.write_html(f"html/{name}.html")
